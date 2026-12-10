@@ -23,7 +23,8 @@ const DOCKER_IMAGE = 'php:8.3-cli';
 const SIGNATURE_HINT = 'Kode kamu tidak cocok dengan yang diharapkan tes (misalnya nama class, method, '
     . 'parameter atau tipe kembalian berbeda). Bandingkan dengan kode awal dan deskripsi tugas.';
 
-$opts = getopt('', ['lesson:', 'code:', 'mode:', 'out:', 'docker']);
+$opts = getopt('', ['lesson:', 'code:', 'mode:', 'out:', 'docker', 'debug']);
+define('JUDGE_DEBUG', isset($opts['debug']));
 foreach (['lesson', 'code', 'mode', 'out'] as $k) {
     if (!isset($opts[$k])) {
         fwrite(STDERR, "missing --$k\n");
@@ -74,6 +75,9 @@ function judge(string $lessonDir, string $code, string $mode, bool $docker): arr
     @mkdir("$work/.out", 0777, true);
 
     [$exit, $output, $timedOut] = run_phpunit($work, $docker);
+    if (JUDGE_DEBUG) {
+        fwrite(STDERR, "--- exit $exit ---\n$output\n--- end ---\n");
+    }
 
     if ($timedOut) {
         cleanup($work);
