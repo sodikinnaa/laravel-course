@@ -71,6 +71,7 @@ function judge(string $lessonDir, string $code, string $mode, bool $docker): arr
     $samples = (string) file_get_contents("$lessonDir/samples.php");
     $hidden = $mode === 'submit' ? (string) file_get_contents("$lessonDir/hidden.php") : '';
     $expected = array_merge(test_names($samples), test_names($hidden));
+    @mkdir("$work/tests/Feature", 0777, true); // empty in git, so it may not exist in a checkout
     file_put_contents("$work/tests/Feature/LessonTest.php", test_class($meta, $samples, $hidden));
     @mkdir("$work/.out", 0777, true);
 

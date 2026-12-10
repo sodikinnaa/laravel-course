@@ -49,8 +49,6 @@ jobs:
       - name: Every solution passes, every starter fails (real Laravel, in the docker sandbox)
         run: |
           docker pull --quiet php:8.3-cli > /dev/null
-          php judge/judge.php --docker --debug --lesson=content/lessons/typed-classes --code=content/lessons/typed-classes/solution.php --mode=run --out=/tmp/r.json || true
-          docker run --rm php:8.3-cli php -m | tr '\n' ' '
           php judge/validate.php --docker
 
       - name: Build
