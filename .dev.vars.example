@@ -1,0 +1,11 @@
+# Copy to .dev.vars for `npm run dev`. NEVER commit .dev.vars.
+# Google OAuth client (type "Web application") with redirect URI:
+#   http://localhost:8787/api/auth/callback
+GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
+# Any long random strings:  openssl rand -base64 32
+SESSION_SECRET=change-me
+# Must equal the JUDGE_KEY secret of the GitHub repository
+JUDGE_KEY=change-me-too
+# Fine-grained GitHub token with "Actions: Read and write" on the judge repository
+GITHUB_DISPATCH_TOKEN=github_pat_xxx

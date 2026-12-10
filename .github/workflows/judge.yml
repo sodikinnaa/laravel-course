@@ -1,0 +1,71 @@
+name: Judge
+
+# Started by the Worker (POST /actions/workflows/judge.yml/dispatches) for every Run / Submit.
+# The student's code arrives encrypted; the verdict goes back to the Worker, signed.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Job id
+        required: true
+      payload:
+        description: Encrypted {job, lesson, mode, code}
+        required: true
+      callback:
+        description: Worker URL that receives the result
+        required: true
+
+run-name: judge ${{ inputs.job }}
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Restore judge vendor/
+        id: vendor
+        uses: actions/cache@v4
+        with:
+          path: judge/app/vendor
+          key: judge-vendor-${{ hashFiles('judge/app/composer.lock') }}
+
+      - name: Install judge dependencies
+        if: steps.vendor.outputs.cache-hit != 'true'
+        working-directory: judge/app
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --quiet
+
+      - name: Pull the sandbox image
+        run: docker pull --quiet php:8.3-cli > /dev/null
+
+      - name: Decrypt the submission
+        id: input
+        env:
+          PAYLOAD: ${{ inputs.payload }}
+          JOB: ${{ inputs.job }}
+          JUDGE_KEY: ${{ secrets.JUDGE_KEY }}
+        run: node judge/ci.mjs decrypt
+
+      # No secrets in this step's environment. Student code runs inside docker with no network.
+      - name: Run the tests
+        run: >
+          php judge/judge.php --docker
+          --lesson="content/lessons/${{ steps.input.outputs.lesson }}"
+          --code="$RUNNER_TEMP/student.php"
+          --mode="${{ steps.input.outputs.mode }}"
+          --out="$RUNNER_TEMP/result.json"
+
+      - name: Send the verdict
+        if: always()
+        env:
+          CALLBACK: ${{ inputs.callback }}
+          JOB: ${{ inputs.job }}
+          JUDGE_KEY: ${{ secrets.JUDGE_KEY }}
+          RESULT: ${{ runner.temp }}/result.json
+        run: node judge/ci.mjs callback

@@ -1,0 +1,26 @@
+{
+  "title": "Laravel Dojo",
+  "tagline": "Belajar Laravel dengan memecahkan tantangan. Tulis kode, lolos tes sungguhan, kumpulkan XP.",
+  "modules": [
+    {
+      "id": "php-modern",
+      "title": "PHP Modern",
+      "lessons": ["typed-classes", "backed-enums", "closures-and-match"]
+    },
+    {
+      "id": "collections",
+      "title": "Collections & Helpers",
+      "lessons": ["collection-pipelines", "string-helpers", "arr-and-sorting"]
+    },
+    {
+      "id": "http",
+      "title": "Routing, Controller & Validasi",
+      "lessons": ["basic-routes", "resource-controller", "form-validation"]
+    },
+    {
+      "id": "eloquent",
+      "title": "Eloquent & Database",
+      "lessons": ["eloquent-models", "eloquent-relationships", "query-aggregates"]
+    }
+  ]
+}

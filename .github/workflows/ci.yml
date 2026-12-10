@@ -1,0 +1,116 @@
+name: CI/CD
+
+# Pull requests: verify only. Push to main (or a manual run): verify, then deploy the Worker.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (typecheck, tests, lessons, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Restore judge vendor/
+        id: vendor
+        uses: actions/cache@v4
+        with:
+          path: judge/app/vendor
+          key: judge-vendor-${{ hashFiles('judge/app/composer.lock') }}
+
+      - name: Install judge dependencies
+        if: steps.vendor.outputs.cache-hit != 'true'
+        working-directory: judge/app
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --quiet
+
+      - run: npm ci
+
+      - name: Typecheck (Worker and browser app)
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Every solution passes, every starter fails (real Laravel, in the docker sandbox)
+        run: |
+          docker pull --quiet php:8.3-cli > /dev/null
+          php judge/validate.php --docker
+
+      - name: Build
+        run: npm run build
+
+  deploy:
+    name: Deploy to Cloudflare Workers
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Cloudflare secrets
+        id: secrets
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in Settings > Secrets and variables > Actions to enable deploys."
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Build
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm run build
+
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true'
+        run: npx wrangler deploy
+
+      # The Worker's secrets live in this repository's Actions secrets; copy the ones that are set.
+      - name: Sync Worker secrets
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          JUDGE_KEY: ${{ secrets.JUDGE_KEY }}
+          GITHUB_DISPATCH_TOKEN: ${{ secrets.JUDGE_DISPATCH_TOKEN }}
+        run: |
+          node -e '
+            const names = ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","SESSION_SECRET","JUDGE_KEY","GITHUB_DISPATCH_TOKEN"];
+            const set = Object.fromEntries(names.filter((n) => process.env[n]).map((n) => [n, process.env[n]]));
+            const missing = names.filter((n) => !process.env[n]);
+            if (missing.length) console.log(`::notice title=Worker secrets not set::${missing.join(", ")}`);
+            require("fs").writeFileSync("/tmp/secrets.json", JSON.stringify(set));
+            console.log(`syncing ${Object.keys(set).length} secret(s)`);
+          '
+          if [ "$(cat /tmp/secrets.json)" != "{}" ]; then npx wrangler secret bulk /tmp/secrets.json; fi
+          rm -f /tmp/secrets.json

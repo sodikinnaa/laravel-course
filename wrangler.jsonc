@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "laravel-dojo",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "JUDGE_REPO": "sodikinnaa/laravel-course",
+    "JUDGE_REF": "main"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "JOBS", "class_name": "Jobs" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Jobs"] }],
+  "observability": { "enabled": true }
+}
